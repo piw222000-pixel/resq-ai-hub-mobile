@@ -1,9 +1,9 @@
 // RES-Q AI Hub Mobile · 공용 유틸
 export const APP_NAME = 'RES-Q AI Hub';
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.1.0';
 export const APP_CHANNEL = 'resq-hub';
 export const APP_PREFIX = 'resq-app-';
-export const SW_CACHE = 'resq-app-v1.0.2';
+export const SW_CACHE = 'resq-app-v1.1.0';
 export const PROMPT_SIZE_LIMIT = 20 * 1024 * 1024;
 export const STORE_FILE_BYTE_LIMIT = 3 * 1024 * 1024;     // 파일 1개 보관 한도
 export const STORE_SET_TOTAL_LIMIT = 12 * 1024 * 1024;    // 세트 전체 보관 한도

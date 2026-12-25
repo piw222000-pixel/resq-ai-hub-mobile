@@ -1,6 +1,6 @@
 /* RES-Q AI Hub Mobile · 서비스워커 (앱 코드 캐시 전용 — 프로젝트 자료는 IndexedDB에 분리, Cache API에 저장하지 않음) */
 const CACHE_PREFIX = 'resq-app-';
-const CACHE_NAME = 'resq-app-v1.0.2';
+const CACHE_NAME = 'resq-app-v1.1.0';
 const APP_SHELL = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ const APP_SHELL = [
   './js/screens-home.js',
   './js/screens-overview.js',
   './js/screens-request.js',
+  './js/work.js',
   './js/screens-conv.js',
   './js/screens-files.js',
   './js/screens-more.js'

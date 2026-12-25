@@ -96,7 +96,7 @@ export async function renderMore(view) {
     <details class="card" id="portCard"><summary><b>PC 기능 이식 현황 · 비활성 항목</b></summary>
       <div class="list" style="margin-top:.5rem">
         <div class="row-item"><div class="row-title">이식됨 (브라우저 로컬)</div><div class="row-meta">프로젝트 요약 가져오기·편집, 담당별 지시문 생성·복사·파일 저장, ZIP 읽기/쓰기·SHA-256·경로/폭탄 차단, 결과 비교·충돌 경고·병합 미리보기·승인·별도 저장·롤백 스냅샷, 프로젝트별 IndexedDB 저장·두 탭 충돌 차단, JSON/ZIP 백업·복원, 01 요약·ChatGPT 대화 가져오기.</div></div>
-        <div class="row-item"><div class="row-title">비활성 — AI 자동 호출 (OpenAI/Gemini/Claude API)</div><div class="row-meta">사유: 모바일 1차는 외부 전송·유료 API 호출·API 키 저장을 금지합니다. 대체: 담당별 요청문을 복사해 수동 전달하고 결과 ZIP을 등록하세요.</div></div>
+        <div class="row-item"><div class="row-title">비활성 — AI 자동 호출 (OpenAI/Gemini/Claude API)</div><div class="row-meta">사유: GitHub 공개 조회만 지원합니다. AI 호출과 키 저장은 꺼져 있습니다. 대체: 담당별 요청문을 복사해 수동 전달하고 결과 ZIP을 등록하세요.</div></div>
         <div class="row-item"><div class="row-title">비활성 — 서버(Node vm) JS 문법 검사</div><div class="row-meta">사유: PC의 server.cjs가 Node vm으로 하던 문법 검사는 브라우저에 같은 기능이 없어 제공하지 않습니다. 대체: 병합 전 해시·텍스트 diff로 변경을 검토하고, 문법·기능·의학 검증은 별도로 진행하세요.</div></div>
         <div class="row-item"><div class="row-title">제거 — Start.cmd · 127.0.0.1 서버 · Node 22 요구</div><div class="row-meta">정적 HTTPS 호스팅만으로 동작하는 PWA로 대체했습니다(127.0.0.1 서버나 검은 창 불필요).</div></div>
         <div class="row-item"><div class="row-title">제거 — API 키 설정 화면</div><div class="row-meta">이 앱은 API 키를 입력받거나 저장하지 않으며 백업에도 포함되지 않습니다.</div></div>

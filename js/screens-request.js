@@ -1,3 +1,5 @@
+import { phases, recommend, lookup, pinned, urlFor, linked } from './work.js';
+import { currentFileset } from './state.js';
 // RES-Q AI Hub Mobile · 작업 요청 → 담당별 지시문 생성·복사·파일 저장
 import { esc, fmtDateTime, shortHash, uid, copyText, downloadBytes, fmtBytes } from './core.js';
 import { S, rerender, savePdKeys, commit } from './state.js';
@@ -16,9 +18,21 @@ export function renderRequest(view) {
   const selected = S.view.selectedAssignees;
   const generated = S.view.generated || [];
 
+  const ref=urlFor(pd.gitRef);
+  const history=S.prompts.filter(p=>!S.view.phase||phaseOf(p)===S.view.phase);
   view.innerHTML = `<div id="banners"></div>
-    <div class="banner info"><strong>수동 전달 기본</strong> — 이 앱은 외부로 아무것도 전송하지 않습니다. 자동 전송·완료를 가장하지 않으며, API 키 없이 작동합니다.</div>
-
+    <div class="banner info">요청을 적고 담당을 추천받으세요. 지시문을 확인한 뒤 직접 공유하고 아래에서 진행 상황을 기록하세요.</div>
+    <details class="card" id="gitPanel" ${S.view.gitOpen?'open':''}><summary><b>GitHub 연결</b> · ${ref?esc(pd.gitRef.sha.slice(0,8)):'선택 사항'}</summary>
+      <p class="card-sub">공개 조회는 저장소 이름만 GitHub에 보냅니다. 비공개 저장소는 커밋 주소를 붙여 넣으세요. 키 입력이나 ZIP 자동 교체는 없습니다.</p>
+      ${ref?`<p class="wrap-any">${esc(pd.gitRef.repo)} · ${esc(pd.gitRef.sha)}<br>${pd.gitRef.manual?'직접 등록 · 원격 미검증':'조회 당시 기본 브랜치'} · ${esc(fmtDateTime(pd.gitRef.at))}</p>
+      <div class="btn-row"><a class="btn btn-soft" rel="noreferrer noopener" target="_blank" href="${ref}">커밋 열기</a>
+      <a class="btn btn-soft" rel="noreferrer noopener" target="_blank" href="${ref.replace('/commit/','/archive/')}.zip">소스 ZIP 받기</a>
+      <button class="btn btn-ghost" id="gitClear">연결 해제</button></div>`:''}
+      <div class="field"><label for="gitSource">저장소 또는 커밋 주소</label><input id="gitSource" autocapitalize="none" spellcheck="false" placeholder="owner/repo" value="${esc(ref?(pd.gitRef.manual?ref:pd.gitRef.repo):'')}"></div>
+      <div class="btn-row"><button class="btn btn-soft" id="gitFetch">공개 최신 조회</button><button class="btn btn-soft" id="gitPin">커밋 주소 등록</button></div>
+      <p role="status" class="row-meta" id="gitStatus"></p>
+      <p class="card-sub">연결하면 이후 생성할 지시문에 커밋 주소가 들어갑니다. 기준 ZIP과 일치하는지 직접 확인하세요.</p>
+    </details>
     <section class="card">
       <div class="card-head"><h2>요청 한 줄</h2></div>
       <p class="card-sub">한 줄에 하나씩 적으면 담당자별 지시문을 만듭니다. 관련 요약·기준 해시·미해결 사항만 선별해 포함합니다(긴 대화 전체 반복 첨부 금지).</p>
@@ -31,7 +45,7 @@ export function renderRequest(view) {
         ${(pd.assignees || []).map(a => `<button type="button" class="btn btn-sm assignee-chip ${selected.has(a.name) ? 'btn-primary' : 'btn-soft'}" data-assignee-toggle="${esc(a.name)}" aria-pressed="${selected.has(a.name) ? 'true' : 'false'}"><span>${selected.has(a.name) ? '✓ ' : ''}${esc(a.name)}</span><small> · ${esc(a.scope || '')}</small></button>`).join('')}
       </div>
       <div class="btn-row" style="margin-top:.6rem">
-        <button type="button" class="btn btn-sm btn-soft" data-act="add-assignee" id="btnAddAssignee">＋ 담당 추가</button>
+        <button type="button" class="btn btn-sm btn-soft" data-act="add-assignee" id="btnAddAssignee">＋ 담당 추가</button><button type="button" class="btn btn-sm btn-soft" id="suggest">담당 추천</button>
         <button type="button" class="btn btn-primary grow" data-act="generate-prompts" id="btnGenerate">담당별 지시문 생성 →</button>
       </div>
     </section>
@@ -47,19 +61,23 @@ export function renderRequest(view) {
         <pre class="textbox" data-prompt-text="${i}"></pre>
         <div class="btn-row">
           <button type="button" class="btn btn-sm btn-primary" data-act="copy-generated" data-i="${i}">복사</button>
+          <button type="button" class="btn btn-sm btn-soft" data-share="${i}">공유하기</button>
           <button type="button" class="btn btn-sm btn-soft" data-act="save-generated" data-i="${i}">파일로 저장 (.txt)</button>
         </div>
       </div>`).join('') : '<div class="empty" id="noPrompts">요청을 입력하고 담당자를 고른 뒤 [담당별 지시문 생성]을 누르세요.</div>'}
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>지난 지시문</h2><span class="chip right">${S.prompts.length}건</span></div>
-      ${S.prompts.length ? `<div class="list">${S.prompts.slice(0, 20).map(p => `<div class="row-item" data-history-id="${esc(p.id)}">
+      <div class="card-head"><h2>작업 현황</h2><span class="chip right">${S.prompts.length}건</span></div>
+      <div class="field"><label for="phaseFilter">진행 상태 · 직접 기록</label><select id="phaseFilter"><option value="">전체</option>${phases.map(v=>`<option value="${v}" ${S.view.phase===v?'selected':''}>${v} (${S.prompts.filter(p=>phaseOf(p)===v).length})</option>`).join('')}</select></div>
+      ${history.length ? `<div class="list">${history.map(p => `<div class="row-item" data-history-id="${esc(p.id)}">
         <div class="row-top"><div class="grow">
           <div class="row-title">${esc(p.assignee)} <small>${esc(fmtDateTime(p.at))}</small></div>
           <div class="row-meta wrap-any">${esc((p.request || '').slice(0, 80))}${(p.request || '').length > 80 ? '…' : ''}</div>
         </div></div>
         <div class="row-actions">
+          <select aria-label="${esc(p.assignee)} 진행 상태" data-stage="${esc(p.id)}">${phases.map(v=>`<option ${phaseOf(p)===v?'selected':''}>${v}</option>`).join('')}</select>
+          ${linked(p,S.filesets)?`<span class="chip">결과 ZIP 연결됨</span>`:''}
           <button type="button" class="btn btn-sm btn-soft" data-history-view="${esc(p.id)}">보기</button>
           <button type="button" class="btn btn-sm btn-soft" data-history-copy="${esc(p.id)}">복사</button>
           <button type="button" class="btn btn-sm btn-danger" data-history-del="${esc(p.id)}">삭제</button>
@@ -103,7 +121,52 @@ function updateGenerateDisabled(view) {
   btn.disabled = !(hasReq && hasAssignee);
 }
 
+function phaseOf(p){return phases.includes(p.phase)?p.phase:linked(p,S.filesets)?'검토 중':'대기';}
 function wireRequest(view) {
+  const project=S.project;
+  const q=x=>view.querySelector(x);
+  const panel=q('#gitPanel');
+  panel.ontoggle=()=>{if(S.project===project && panel.isConnected) S.view.gitOpen=panel.open;};
+  async function connect(mode){
+    const msg=q('#gitStatus'), source=q('#gitSource').value;
+    const controls=[...panel.querySelectorAll('button,input')];
+    if(conflictBlocked())return;
+    controls.forEach(b=>b.disabled=true);
+    msg.textContent='확인 중…';
+    try{
+      const next=mode==='clear'?null:{...(mode==='manual'?pinned(source):await lookup(source)),manual:mode==='manual',at:Date.now()};
+      if(!msg.isConnected||S.project!==project)return;
+      const old=S.pd.gitRef;
+      if(next&&old&&urlFor(old)!==urlFor(next)&&!confirm('연결된 커밋을 바꿀까요? 이전 지시문과 ZIP은 유지됩니다.')){msg.textContent='기존 연결 유지';return;}
+      const ok=await commit('GitHub 참조 변경',['projectData'],ctx=>ctx.putPd('gitRef',next));
+      if(ok&&S.project===project){S.pd.gitRef=next; S.view.gitOpen=true;rerender();toast(next?'참조 등록 완료 · ZIP은 그대로입니다.':'연결 해제됨');}
+      else msg.textContent='저장하지 못했습니다.';
+    }catch(e){msg.textContent=e.message;}finally{controls.forEach(b=>b.disabled=false);}
+  }
+  q('#gitFetch').onclick=()=>connect('public');
+  q('#gitPin').onclick=()=>connect('manual');
+  if(q('#gitClear'))q('#gitClear').onclick=()=>connect('clear');
+  q('#suggest').onclick=()=>{
+    const names=recommend(q('#requestInput').value,S.pd.assignees||[]);
+    if(!names.length)return toast('일치하는 담당이 없어 기존 선택을 유지합니다.');
+    S.view.selectedAssignees=new Set(names);rerender();toast('추천 담당 · '+names.join(', '));
+  };
+  q('#phaseFilter').onchange=e=>{S.view.phase=e.target.value;rerender();};
+  view.querySelectorAll('[data-stage]').forEach(el=>el.onchange=async()=>{
+    const p=S.prompts.find(x=>x.id===el.dataset.stage);
+    if(!p||conflictBlocked()){rerender();return;}
+    if(el.value==='완료'&&!confirm('작업 결과와 검증 근거를 직접 확인했나요?')){el.value=phaseOf(p);return;}
+    const updated={...p,phase:el.value};
+    el.disabled=true;
+    if(await commit('작업 상태 변경 · '+updated.phase,['prompts'],ctx=>ctx.put('prompts',updated)))Object.assign(p,updated);
+    rerender();
+  });
+  view.querySelectorAll('[data-share]').forEach(el=>el.onclick=async()=>{
+    const p=S.view.generated[Number(el.dataset.share)];
+    if(!navigator.share)return toast('이 브라우저에서는 복사 또는 파일로 저장을 사용하세요.');
+    try{await navigator.share({title:p.assignee+' 작업 요청',text:p.text});toast('공유 창을 닫았습니다. 실제 전달 여부를 확인하세요.');}
+    catch(e){if(e.name!=='AbortError')toast('공유할 수 없습니다. 복사 또는 파일로 저장하세요.');}
+  });
   const pd = S.pd;
 
   const ta = view.querySelector('#requestInput');
@@ -150,10 +213,19 @@ function wireRequest(view) {
     const data = collectPromptData();
     const selectedList = (pd.assignees || []).filter(a => S.view.selectedAssignees.has(a.name));
     const results = selectedList.map(a => generatePrompt({ data, requestText: text, assignee: a }));
+    const ref=urlFor(pd.gitRef);
+    const baselineKey=currentFileset()?.setSha256||pd.baseline?.sha256||'';
+    for(const r of results){
+      r.taskKey=uid('job');
+      r.text=['작업 ID '+r.taskKey,baselineKey?'작업 기준 해시 '+baselineKey:'작업 기준 미등록',ref?'GitHub 참고 '+ref+' (기준 ZIP과 일치 여부 확인 필요)':'',r.text].filter(Boolean).join('\n');
+      r.byteSize=new TextEncoder().encode(r.text).length;
+      r.over20MB=r.byteSize>20*1024*1024;
+    }
+    S.view.phase='';
     S.view.generated = results;
     S.view.requestText = text;
     const now = Date.now();
-    const records = results.map(r => ({ id: uid('prm'), projectId: S.project.id, at: now, assignee: r.assignee, request: text, text: r.text, byteSize: r.byteSize, included: r.included }));
+    const records = results.map(r => ({ id: uid('prm'), taskKey:r.taskKey, baselineKey, projectId: S.project.id, at: now, assignee: r.assignee, request: text, text: r.text, byteSize: r.byteSize, included: r.included }));
     if (!S.conflict) {
       const ok = await commit('지시문 생성: ' + results.map(r => r.assignee).join(', '), ['prompts'], (ctx) => {
         for (const rec of records) ctx.put('prompts', rec);

@@ -357,12 +357,19 @@ async function registerResultFromFile(file) {
     </div>
     ${active ? `<div class="chips" style="margin:.5rem 0"><span class="chip accent">수정 ${diff.modified.length}</span><span class="chip teal">추가 ${diff.added.length}</span><span class="chip">결과에 없음 ${diff.deleted.length}(기본 유지)</span><span class="chip">동일 ${diff.unchanged.length}</span></div>` : '<div class="banner warn" style="margin-top:.5rem">기준 파일 세트가 없어 비교표시가 없습니다. 결과는 후보로만 저장됩니다.</div>'}
     <div class="field"><label for="rsVersion">버전명 *</label><input id="rsVersion" type="text" value="${esc(bl.version || '')}" placeholder="예: v3.4.7 Alpha"></div>
+    <div class="field"><label for="rsTask">연결할 작업 · 선택 시 담당자 자동 적용</label>
+    <select id="rsTask"><option value="">연결 없이 등록</option>${S.prompts.filter(p=>p.taskKey).map(p=>`<option value="${esc(p.taskKey)}">${esc(p.assignee)} · ${esc((p.request||'').slice(0,35))} · ${esc(p.taskKey.slice(-6))}</option>`).join('')}</select></div>
     <div class="field"><label for="rsAssignee">담당/출처</label><input id="rsAssignee" type="text" list="rsAssigneeList" value="${esc((S.pd.assignees && S.pd.assignees[0] && S.pd.assignees[0].name) || '수동')}" placeholder="예: Muse"><datalist id="rsAssigneeList">${assigneeOpts}</datalist></div>
     <div class="field"><label for="rsNote">메모 (선택)</label><input id="rsNote" type="text" placeholder="예: 카메라 화면 수정본" maxlength="200"></div>
     <div class="banner bad" id="rsError" hidden></div>`;
 
   const m = openModal({
     title: '결과 ZIP 등록',
+    onMount:(wrap)=>{
+      const sel=wrap.querySelector('#rsTask'), assignee=wrap.querySelector('#rsAssignee');
+      const initial=assignee.value;
+      sel.onchange=()=>{const job=S.prompts.find(p=>p.taskKey&&p.taskKey===sel.value);assignee.value=job?job.assignee:initial;assignee.disabled=!!job;};
+    },
     bodyHtml: body,
     buttons: [
       { label: '취소', kind: 'btn-soft' },
@@ -370,6 +377,10 @@ async function registerResultFromFile(file) {
         const errBox = wrap.querySelector('#rsError');
         const fail = (msg) => { errBox.textContent = msg; errBox.hidden = false; };
         if (conflictBlocked()) { close(); return; }
+        const key=wrap.querySelector('#rsTask').value;
+        const job=key && S.prompts.find(p=>p.taskKey===key);
+        if(key&&!job)return fail('작업을 다시 선택하세요.');
+        if(job && job.baselineKey!==(active?.setSha256||bl.sha256||''))return fail('작업 생성 후 기준이 달라졌습니다. 원래 기준을 확인하고 별도 후보로 등록하세요.');
         const version = wrap.querySelector('#rsVersion').value.trim();
         const assignee = wrap.querySelector('#rsAssignee').value.trim() || '수동';
         const note = wrap.querySelector('#rsNote').value.trim();
@@ -382,19 +393,21 @@ async function registerResultFromFile(file) {
         const fileset = {
           id: newSetId, projectId: S.project.id, kind: 'result', version, build: '', label: `${version} · ${assignee}`,
           sourceName: file.name, zipSha256: set.zipSha256, setSha256: setSha, createdAt: Date.now(),
-          assignee, note, baseSetId: active ? active.id : null,
+          assignee, note, taskKey:key, baseSetId: active ? active.id : null,
           flags: { sameVersionDiffHash }, files: stored.map(f => ({ path: f.path, sha256: f.sha256, size: f.size, stored: f.stored }))
         };
         const fileRecords = stored.filter(f => f.stored).map(f => ({
           id: newSetId + '::' + f.path, projectId: S.project.id, setId: newSetId, path: f.path,
           sha256: f.sha256, size: f.size, stored: true, data: f.data.buffer.slice(f.data.byteOffset, f.data.byteOffset + f.data.byteLength)
         }));
-        const ok = await commit(`결과 ZIP 등록: ${version} · ${assignee} · ${file.name}${sameVersionDiffHash ? ' (같은 버전명·다른 해시 → 자동 덮어쓰기 차단)' : ''}`, ['files', 'filesets'], (ctx) => {
+        const ok = await commit(`결과 ZIP 등록: ${version} · ${assignee} · ${file.name}${sameVersionDiffHash ? ' (같은 버전명·다른 해시 → 자동 덮어쓰기 차단)' : ''}`, ['files', 'filesets','prompts'], (ctx) => {
+          if(job)ctx.put('prompts',{...job,phase:'검토 중'});
           for (const rec of fileRecords) ctx.put('files', rec);
           ctx.put('filesets', fileset);
         });
         close();
         if (ok) {
+          if(job)job.phase='검토 중';
           S.filesets.unshift(fileset);
           S.filesIndex.push(...fileRecords.map(r => ({ id: r.id, setId: r.setId, path: r.path, sha256: r.sha256, size: r.size, stored: r.stored })));
           if (sameVersionDiffHash) toast('같은 버전명·다른 SHA-256 — 자동 덮어쓰기 차단. 결과 후보로만 등록했습니다.', 3600);

@@ -107,9 +107,9 @@ export async function renderHome(view) {
 
   view.innerHTML = `<div id="banners"></div>
     <div class="hero">
-      <div class="kicker">RES-Q AI HUB · MOBILE 1차</div>
+      <div class="kicker">RES-Q AI HUB · MOBILE 2차</div>
       <h1>개발 작업실</h1>
-      <p>프로젝트 요약·작업 요청·대화·결과 ZIP을 이 기기에서만 관리합니다. 외부 전송 0건, API 키 없이 작동합니다.</p>
+      <p>프로젝트 요약·작업 요청·대화·결과 ZIP을 이 기기에서만 관리합니다. 담당 추천과 작업 추적은 오프라인에서도 가능합니다.</p>
       <div class="hero-chips">
         <span class="hero-chip">오프라인 지원</span>
         <span class="hero-chip">기기 로컬 저장</span>
@@ -148,7 +148,7 @@ export async function renderHome(view) {
         </div>`).join('')}
       </div>` : `<div class="empty" id="noProjects">아직 프로젝트가 없습니다.<br>가져오기로 <b>01_RESQ_project.json</b>을 불러오거나 새 프로젝트로 시작하세요.</div>`}
     </section>
-    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · 외부 요청 없음 · 앱 버전 1.0.2</p>`;
+    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · GitHub 조회는 직접 선택할 때만 · 앱 버전 1.1.0</p>`;
 
   $('#btnContinue', view).addEventListener('click', async () => {
     if (!last) { toast('최근 프로젝트가 없습니다. 새 프로젝트 또는 가져오기로 시작하세요.'); return; }
