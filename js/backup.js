@@ -31,7 +31,7 @@ export async function buildBackupObject() {
   };
   return {
     format: BACKUP_FORMAT, version: BACKUP_VERSION, backupId,
-    exportedAt: new Date().toISOString(), app: 'RES-Q AI Hub', appVersion: '1.0.1',
+    exportedAt: new Date().toISOString(), app: 'RES-Q AI Hub', appVersion: '1.0.2',
     record
   };
 }

@@ -4,8 +4,8 @@ import {
   isTextPath, bytesToString, truncate
 } from './core.js';
 import { S, rerender, commit, savePdKeys, currentFileset, getFileRecord, navigate } from './state.js';
-import { readSetFromZip, diffSets, planStorage, makeFileDiffPreview, detectConflicts, setHash } from './files.js';
-import { writeZip } from './zip.js';
+import { indexHash, readSetFromZip, diffSets, planStorage, makeFileDiffPreview, detectConflicts, setHash } from './files.js';
+import { ZIP_LIMITS, writeZip } from './zip.js';
 import { sha256Hex } from './sha256.js';
 import { toast, openModal, modalAlert, confirmModal } from './ui.js';
 
@@ -82,7 +82,9 @@ export function renderFiles(view) {
 
     <section class="card">
       <div class="card-head"><h2>ZIP 등록</h2></div>
-      <p class="card-sub">기준본 ZIP 또는 담당자가 보낸 결과 ZIP을 등록합니다. 등록 직후 SHA-256을 계산하고 기준 세트와 비교합니다.</p>
+      <p class="card-sub">기준본 ZIP 또는 담당자가 보낸 결과 ZIP을 등록합니다. ZIP 최대 128 MiB · 압축 해제 합계 150 MiB · 개별 파일 64 MiB까지 가능합니다.</p>
+      <p class="card-sub">기기에 내용까지 보관하는 한도는 파일당 3 MiB, 세트당 12 MiB입니다. 나머지는 이름·크기·해시만 남으니 원본 ZIP을 꼭 보관하세요.</p>
+      <p id="hubZipProgress" role="status" hidden></p>
       <div class="btn-row">
         <button type="button" class="btn btn-soft" data-act="register-baseline" id="btnRegisterBaseline">기준본 ZIP 등록</button>
         <button type="button" class="btn btn-primary grow" data-act="register-result" id="btnRegisterResult">결과 ZIP 등록</button>
@@ -207,11 +209,34 @@ async function openFilePreview(setId, path) {
 }
 
 // ---------------------------------------------------------------------------
-async function registerBaselineFromFile(file) {
-  let bytes, set;
+let readingZip = false;
+async function loadHubZip(file) {
+  if (readingZip) throw new Error('먼저 선택한 ZIP을 확인 중입니다.');
+  if (file.size > ZIP_LIMITS.maxInputBytes) throw new Error('ZIP이 128 MiB를 초과했습니다. 영상 등 큰 파일을 분리하세요.');
+  const project = S.project;
+  if (!project) throw new Error('프로젝트를 먼저 열어 주세요.');
+  const status = document.getElementById('hubZipProgress');
+  const buttons = [...document.querySelectorAll('#btnRegisterBaseline,#btnRegisterResult')].filter(b=>!b.disabled);
+  readingZip = true;
   try {
-    bytes = await readFileBytes(file);
-    set = await readSetFromZip(bytes);
+    buttons.forEach(b=>b.disabled=true);
+    if (status) { status.hidden=false; status.textContent='ZIP 해시 확인 중 · 화면을 열어 두세요.'; }
+    const bytes = await readFileBytes(file);
+    const set = await readSetFromZip(bytes,{compact:true,onProgress(n,total){
+      if (status) status.textContent='파일 확인 중 '+n+' / '+total;
+    }});
+    if (S.project !== project || !status?.isConnected) throw new Error('화면이 바뀌어 등록을 중단했습니다. 파일을 다시 선택하세요.');
+    return {...set, project};
+  } finally {
+    readingZip = false;
+    buttons.forEach(b=>b.disabled=false);
+    if (status) status.hidden=true;
+  }
+}
+async function registerBaselineFromFile(file) {
+  let set;
+  try {
+    set = await loadHubZip(file);
   } catch (e) {
     await modalAlert('ZIP 등록 차단', e && e.message ? e.message : String(e), { kind: 'bad' });
     return;
@@ -220,14 +245,18 @@ async function registerBaselineFromFile(file) {
   const active = currentFileset();
   const declared = !!bl.sha256;
   const sameSha = set.zipSha256 === bl.sha256;
-  const needConfirm = (declared && !sameSha) || !!active;
+  const actualIndex = indexHash(set.files);
+  const indexMismatch = !!bl.indexSha256 && bl.indexSha256 !== actualIndex;
+  const needConfirm = (declared && !sameSha) || indexMismatch || !!active;
   const previewFiles = set.files.slice(0, 30).map(f => `<div class="row-meta filename">· ${esc(f.path)} <span class="hash">(${esc(shortHash(f.sha256, 12))}, ${esc(fmtBytes(f.size))})</span></div>`).join('');
   const body = `
     <div class="kv">
       <dt>파일</dt><dd class="filename">${esc(file.name)}</dd>
       <dt>ZIP SHA-256</dt><dd><span class="hash">${esc(set.zipSha256)}</span></dd>
+      <dt>index.html SHA-256</dt><dd class="hash">${esc(actualIndex || '루트에 없음')}</dd>
       <dt>파일 수</dt><dd>${set.files.length}개${set.prefix ? ' · 접두사 ' + esc(set.prefix) + ' 제거' : ''}</dd>
     </div>
+    ${indexMismatch ? '<div class="banner bad">기존 index.html 해시와 다릅니다. 교체 전에 원본을 확인하세요.</div>' : ''}
     ${declared && !sameSha ? `<div class="banner bad" id="baselineMismatchBanner"><strong>⚠ 기준 해시 불일치 — 자동 덮어쓰기 차단</strong><br>선언된 기준본(${esc(bl.version || '?')}): <span class="hash">${esc(shortHash(bl.sha256, 24))}</span><br>선택한 ZIP: <span class="hash">${esc(shortHash(set.zipSha256, 24))}</span><br>같은 버전명이라도 자동으로 교체하지 않습니다. 아래 <strong>기준본 교체 확인</strong> 절차(사유·재검증 근거·확인)로만 반영됩니다.</div>` : ''}
     ${active ? `<div class="banner warn">현재 파일 세트(${esc(setTitle(active))})가 있습니다. 새 기준본으로 교체하려면 사유와 재검증 근거 확인이 필요합니다.</div>` : ''}
     <div class="field"><label for="blVersion">기준본 버전명 *</label><input id="blVersion" type="text" value="${esc(bl.version && bl.version !== '미등록' ? bl.version : '')}" placeholder="예: v3.4.7 Alpha"></div>
@@ -263,6 +292,7 @@ async function registerBaselineFromFile(file) {
         const stored = planStorage(set.files);
         const newSetId = uid('set');
         const setSha = await setHash(set.files);
+        if (set.project !== S.project) return fail('프로젝트가 변경되었습니다. 다시 등록하세요.');
         const fileset = {
           id: newSetId, projectId: S.project.id, kind: 'baseline', version, build, label: '기준본 ' + version,
           sourceName: file.name, zipSha256: set.zipSha256, setSha256: setSha, createdAt: Date.now(),
@@ -275,7 +305,7 @@ async function registerBaselineFromFile(file) {
         const oldBaseline = { ...bl };
         const newBaseline = {
           version, build, file: file.name, sha256: set.zipSha256,
-          indexSha256: oldBaseline.indexSha256 || '', status: oldBaseline.status || '기준본 등록됨',
+          indexSha256: actualIndex, status: (sameSha && !indexMismatch && oldBaseline.status) || '기준본 등록됨',
           declaredFromJson: !!oldBaseline.declaredFromJson, registeredAt: Date.now()
         };
         const hist = needConfirm ? { id: uid('bh'), at: Date.now(), from: { version: oldBaseline.version || '', build: oldBaseline.build || '', sha256: oldBaseline.sha256 || '' }, to: { version, build, sha256: set.zipSha256 }, reason, evidence } : null;
@@ -305,10 +335,9 @@ async function registerBaselineFromFile(file) {
 
 // ---------------------------------------------------------------------------
 async function registerResultFromFile(file) {
-  let bytes, set;
+  let set;
   try {
-    bytes = await readFileBytes(file);
-    set = await readSetFromZip(bytes);
+    set = await loadHubZip(file);
   } catch (e) {
     await modalAlert('결과 ZIP 등록 차단', e && e.message ? e.message : String(e), { kind: 'bad' });
     return;
@@ -349,6 +378,7 @@ async function registerResultFromFile(file) {
         const stored = planStorage(set.files);
         const newSetId = uid('set');
         const setSha = await setHash(set.files);
+        if (set.project !== S.project) return fail('프로젝트가 변경되었습니다. 다시 등록하세요.');
         const fileset = {
           id: newSetId, projectId: S.project.id, kind: 'result', version, build: '', label: `${version} · ${assignee}`,
           sourceName: file.name, zipSha256: set.zipSha256, setSha256: setSha, createdAt: Date.now(),

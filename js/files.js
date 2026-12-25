@@ -1,12 +1,16 @@
 // RES-Q AI Hub Mobile · 파일 세트 해시·비교·병합 도우미
-import { readZip, ZipError } from './zip.js';
+import { listZipEntries, inflateEntry, ZIP_LIMITS, ZipError } from './zip.js';
 import { sha256Hex } from './sha256.js';
 import { bytesToString, isTextPath, lineDiffSummary, STORE_FILE_BYTE_LIMIT, STORE_SET_TOTAL_LIMIT } from './core.js';
 
 /** ZIP에서 파일 세트 읽기(경로 접두사 정리 포함). 반환 {files:[{path,size,sha256,data}], zipSha256, prefix} */
 export async function readSetFromZip(zipBytes, opts = {}) {
-  const zipSha256 = await sha256Hex(zipBytes);
-  const { entries } = await readZip(zipBytes, opts);
+  const bytes = zipBytes instanceof Uint8Array ? zipBytes : new Uint8Array(zipBytes);
+  const { entries } = listZipEntries(bytes, opts);
+  const zipSha256 = await sha256Hex(bytes);
+  let retained = 0, expanded = 0;
+  const cap = opts.limits?.maxTotalUncompressed ?? ZIP_LIMITS.maxTotalUncompressed;
+  if (opts.compact) entries.sort((a,b) => Number(isTextPath(b.name)) - Number(isTextPath(a.name)));
   if (!entries.length) throw new ZipError('EMPTY', 'ZIP에 파일이 없습니다.');
   let names = entries.map(e => e.name);
   let prefix = '';
@@ -22,8 +26,18 @@ export async function readSetFromZip(zipBytes, opts = {}) {
     if (prefix && path.startsWith(prefix)) path = path.slice(prefix.length);
     path = path.replace(/^\/+/, '');
     if (!path) continue;
-    const sha256 = await sha256Hex(e.data);
-    files.push({ path, size: e.size, sha256, data: e.data });
+    const data = await inflateEntry(bytes, e, opts);
+    const size = data.length;
+    expanded += size;
+    if (expanded > cap) throw new ZipError('BOMB', '전체 압축 해제 한도 초과');
+    const sha256 = await sha256Hex(data);
+    const keep = !opts.compact || fits(size, retained);
+    if (keep) retained += size;
+    files.push({ path, size, sha256, data: keep ? data : null });
+    if (opts.onProgress) {
+      opts.onProgress(files.length, entries.length);
+      if (files.length % 5 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+    }
   }
   if (!files.length) throw new ZipError('EMPTY', 'ZIP에 사용할 파일이 없습니다.');
   return { files, zipSha256, prefix };
@@ -37,11 +51,17 @@ export function setHashFromFiles(files) {
 export async function setHash(files) { return setHashFromFiles(files); }
 
 /** 파일 바이트 보관 정책: 작은 파일만 기기에 보관, 대용량은 해시만 두고 재첨부 안내 */
+function fits(size, total) {
+  return size <= STORE_FILE_BYTE_LIMIT && total + size <= STORE_SET_TOTAL_LIMIT;
+}
+export function indexHash(files) {
+  return files.find(f => f.path === 'index.html')?.sha256 || '';
+}
 export function planStorage(files) {
   let total = 0;
   const out = [];
   for (const f of files) {
-    const canStore = f.size <= STORE_FILE_BYTE_LIMIT && (total + f.size) <= STORE_SET_TOTAL_LIMIT;
+    const canStore = f.data !== null && fits(f.size, total);
     if (canStore) total += f.size;
     out.push({ ...f, stored: canStore });
   }

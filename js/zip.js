@@ -21,7 +21,7 @@ export const ZIP_LIMITS = {
   maxTotalUncompressed: 150 * 1024 * 1024,  // 전체 선언 해제 한도
   maxCompressionRatio: 1000,                // 1MB 초과 엔트리의 선언 해제/압축 비율 한도(기본)
   maxCompressionRatioLarge: 200,            // 16MB 초과 엔트리의 비율 한도(더 엄격)
-  maxInputBytes: 80 * 1024 * 1024           // 입력 ZIP 크기 한도
+  maxInputBytes: 128 * 1024 * 1024           // 입력 ZIP 크기 한도
 };
 
 const CRC_TABLE = (() => {
@@ -93,7 +93,7 @@ function findEocd(bytes, dv) {
 export function listZipEntries(input, options = {}) {
   const limits = { ...ZIP_LIMITS, ...(options.limits || {}) };
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
-  if (bytes.length > limits.maxInputBytes) throw new ZipError('TOO_LARGE', 'ZIP 파일이 너무 큽니다(80MB 초과)');
+  if (bytes.length > limits.maxInputBytes) throw new ZipError('TOO_LARGE', '입력 ZIP 한도 ' + limits.maxInputBytes / 1048576 + ' MiB를 초과했습니다.');
   if (bytes.length < 22) throw new ZipError('CORRUPT', '손상된 ZIP입니다(헤더가 너무 짧음)');
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const eocd = findEocd(bytes, dv);

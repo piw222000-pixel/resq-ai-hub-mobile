@@ -148,7 +148,7 @@ export async function renderHome(view) {
         </div>`).join('')}
       </div>` : `<div class="empty" id="noProjects">아직 프로젝트가 없습니다.<br>가져오기로 <b>01_RESQ_project.json</b>을 불러오거나 새 프로젝트로 시작하세요.</div>`}
     </section>
-    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · 외부 요청 없음 · 앱 버전 1.0.1</p>`;
+    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · 외부 요청 없음 · 앱 버전 1.0.2</p>`;
 
   $('#btnContinue', view).addEventListener('click', async () => {
     if (!last) { toast('최근 프로젝트가 없습니다. 새 프로젝트 또는 가져오기로 시작하세요.'); return; }
@@ -226,7 +226,7 @@ export function renderImport(view) {
       <div class="list">
         <button type="button" class="row-item" style="text-align:left" data-act="import-summary-json" id="btnImportSummary">
           <div class="row-title">① RES-Q 프로젝트 요약 JSON</div>
-          <div class="row-meta">01_RESQ_project.json — 기준본·결정·미해결 결함·다음 작업을 프로젝트로 만듭니다.</div>
+          <div class="row-meta">요약 JSON으로 프로젝트를 만든 다음 [파일]에서 같은 기준본 ZIP을 등록하세요. 대화는 자동 동기화되지 않습니다.</div>
         </button>
         <button type="button" class="row-item" style="text-align:left" data-act="import-backup-file" id="btnImportBackup">
           <div class="row-title">② 백업 ZIP / 기록 JSON 복원</div>
