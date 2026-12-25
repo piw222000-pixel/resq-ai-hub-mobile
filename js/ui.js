@@ -87,9 +87,10 @@ export function openModal({ title, bodyHtml = '', buttons = [], onMount = null, 
   if (dismissible) wrap.querySelector('[data-modal-backdrop]').addEventListener('click', close);
   root.appendChild(wrap);
   if (onMount) { try { onMount(body, wrap, close); } catch (e) { console.error(e); } }
-  // 첫 입력/버튼으로 포커스
+  // 첫 입력/버튼으로 포커스 (이미 모달 안 입력란에 포커스되어 입력 중이면 가로채지 않음)
   setTimeout(() => {
     try {
+      if (wrap.contains(document.activeElement)) return;
       const target = wrap.querySelector('.modal-body input:not([type=hidden]):not([type=checkbox]), .modal-body textarea, .modal-body select') || foot.querySelector('button');
       if (target) target.focus({ preventScroll: true });
     } catch (e) { /* ignore */ }

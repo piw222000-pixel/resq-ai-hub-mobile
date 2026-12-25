@@ -6,7 +6,9 @@ export const DEFAULT_ASSIGNEES = [
   { name: 'Muse', scope: '카메라·화면·교육영상·병원 검색 UI', keywords: '카메라 사진 영상 화면 버튼 글자 모바일 디자인 터치 병원 검색 UI', defaultOn: true },
   { name: 'Pickle', scope: '독립 QA·병원 자료 대조·별도 Hub 개발', keywords: '검증 시험 테스트 QA 대조 병원 자료 허브 Hub', defaultOn: true },
   { name: 'Gemini', scope: '의료상담·지침·잠수의학', keywords: '상담 문진 의료 처치 증상 지침 위험징후 약물 잠수', defaultOn: true },
-  { name: 'Dot', scope: '야간 검증 결과 대조', keywords: '야간 검증 대조 테스트 QA', defaultOn: false }
+  { name: 'Dot', scope: '야간 검증 결과 대조', keywords: '야간 검증 대조 테스트 QA', defaultOn: false },
+  { name: 'ChatGPT Work', scope: '통합 검토·워크 기반 작업 실행·파일 정리', keywords: '워크 Work 통합 검토 작업 실행 파일 정리 문서 자동화 보고서', defaultOn: true },
+  { name: 'Antigravity', scope: '코드 직접 수정·파일 작업·로컬 실행 검증', keywords: '코드 수정 파일 패치 로컬 실행 검증 빌드 리팩터 버그 테스트', defaultOn: true }
 ];
 
 export function assigneesFromRoles(roles) {
@@ -18,6 +20,18 @@ export function assigneesFromRoles(roles) {
   }
   for (const def of DEFAULT_ASSIGNEES) {
     if (!out.find(a => a.name === def.name)) out.push({ ...def, builtin: true });
+  }
+  return out;
+}
+
+/**
+ * 이미 저장된 프로젝트의 담당자 목록에 빠진 기본 프리셋만 비파괴적으로 덧붙인다.
+ * 기존 담당자(사용자 추가 포함)와 순서는 그대로 두고, pd.roles 는 건드리지 않는다.
+ */
+export function mergeDefaultAssignees(assignees) {
+  const out = (Array.isArray(assignees) ? assignees : []).filter(a => a && a.name).map(a => ({ ...a }));
+  for (const def of DEFAULT_ASSIGNEES) {
+    if (!out.some(a => a.name === def.name)) out.push({ ...def, builtin: true });
   }
   return out;
 }

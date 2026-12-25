@@ -148,7 +148,7 @@ export async function renderHome(view) {
         </div>`).join('')}
       </div>` : `<div class="empty" id="noProjects">아직 프로젝트가 없습니다.<br>가져오기로 <b>01_RESQ_project.json</b>을 불러오거나 새 프로젝트로 시작하세요.</div>`}
     </section>
-    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · 외부 요청 없음 · 앱 버전 1.0.0</p>`;
+    <p class="foot-note">모든 자료는 이 브라우저(IndexedDB)에만 저장됩니다 · 외부 요청 없음 · 앱 버전 1.0.1</p>`;
 
   $('#btnContinue', view).addEventListener('click', async () => {
     if (!last) { toast('최근 프로젝트가 없습니다. 새 프로젝트 또는 가져오기로 시작하세요.'); return; }

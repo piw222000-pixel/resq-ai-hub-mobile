@@ -5,7 +5,7 @@ import {
 } from './db.js';
 import { TabSync } from './sync.js';
 import { uid, fmtClock, esc } from './core.js';
-import { assigneesFromRoles } from './prompt.js';
+import { assigneesFromRoles, mergeDefaultAssignees } from './prompt.js';
 import { toast, openModal, modalAlert } from './ui.js';
 
 export const S = {
@@ -60,6 +60,7 @@ export function ensurePdDefaults(pd) {
   if (!Array.isArray(pd.nextTasks)) pd.nextTasks = [];
   if (!pd.roles || typeof pd.roles !== 'object') pd.roles = {};
   if (!Array.isArray(pd.assignees) || !pd.assignees.length) pd.assignees = assigneesFromRoles(pd.roles);
+  else pd.assignees = mergeDefaultAssignees(pd.assignees);
   if (!Array.isArray(pd.baselineHistory)) pd.baselineHistory = [];
   if (!Array.isArray(pd.issueHistory)) pd.issueHistory = [];
   if (!Array.isArray(pd.imports)) pd.imports = [];
